@@ -5,8 +5,8 @@
 # 备选: 自建 tap 仓库 Xinzhe99/homebrew-zju，放入此文件即可 brew tap 使用。
 
 cask "zju-autologin" do
-  version "1.30.1"
-  sha256 "3a662e90e0ce1d6f60d209daa770eb9623a7452145341888b86a040eb89d1faa"
+  version "1.31.0"
+  sha256 "359c50879ea84c0d399fb776cf8d508349ba3e8bf0932d5efd09f597929992aa"
 
   url "https://github.com/Xinzhe99/zju-autologin/releases/download/v#{version}/ZJUAutoLogin-#{version}-macos.dmg"
   name "ZJU AutoLogin"
