@@ -49,6 +49,7 @@
   "log.login_ok": "Sesión iniciada correctamente ✓",
   "log.login_failed": "Error al iniciar sesión: {msg}",
   "log.portal_busy_retry": "El portal no respondió (BAS); reintentando una vez en 2 s…",
+  "log.portal_identity": "El portal ve una direcci?n distinta de la detecci?n local; se usa la direcci?n indicada por el portal (IP {ip}, ac_id {ac_id})",
   "log.settings_saved": "Configuración guardada (contraseña almacenada en: {backend})",
   "log.autostart_on": "Inicio automático activado",
   "log.autostart_off": "Inicio automático desactivado",

@@ -35,6 +35,7 @@ import contextlib
 import hashlib
 import hmac
 import http.client
+import ipaddress
 import json
 import re
 import socket
@@ -117,6 +118,26 @@ def _device_list_ok(data: dict) -> bool:
         return True
     code = data.get("code")
     return code == 0 or code == "0"
+
+
+def _client_ip_from_challenge(resp: dict) -> str:
+    """取门户实际看到的客户端 IPv4。
+
+    get_challenge 的响应里 client_ip/online_ip 是服务端看到的源地址。登录必须
+    用这个地址而不是本机猜测的网卡地址：多网卡 / VPN / TUN 下本机探测可能选错
+    出口，登录请求会被转给错误的 BAS 后超时（issue #3 的 BAS respond timeout）。
+    """
+    for key in ("client_ip", "online_ip"):
+        value = str(resp.get(key) or "").strip()
+        try:
+            addr = ipaddress.ip_address(value)
+        except ValueError:
+            continue
+        if (addr.version != 4 or addr.is_loopback or addr.is_link_local
+                or addr.is_multicast or addr.is_unspecified or is_fake_ip(value)):
+            continue
+        return value
+    return ""
 
 
 def _login_outcome(username: str, ip: str, resp: dict) -> dict:
@@ -317,6 +338,11 @@ _STRATEGY_CACHE: dict[str, str] = {}
 # 5 分钟内只尝试直连策略，避免每轮检测空耗几十秒
 _NEG_CACHE: dict[str, float] = {}
 _NEG_TTL = 300.0
+
+# AC 漂移缓存: (host, 配置里的 ac_id) -> 最近一次登录成功后确认的新 ac_id。
+# 换楼/换 AC 后静态配置会一直指向旧 AC，登录被转给旧 BAS 后超时；发现并通过
+# 新 ac_id 登录成功后记下，同进程后续新建的 SrunClient 直接使用新值。
+_AC_ID_OVERRIDE: dict[tuple[str, str], str] = {}
 
 
 class SrunError(Exception):
@@ -891,14 +917,40 @@ class SrunClient:
         return {"ok": ok, "acid": acid, "ip": ip, "challenge_ok": challenge_ok, "msg": msg}
 
     def resolve_ac_id(self) -> str:
-        """ac_id 配置为 auto 时，从 captive portal 重定向自动探测（其他 srun 学校可用）。"""
+        """ac_id 配置为 auto 时，从 captive portal 重定向自动探测（其他 srun 学校可用）。
+
+        非 auto 配置也允许一次运行期内被 BAS 超时后的探测结果覆盖：看到本机在
+        新 AC 下却继续拿旧 ac_id 登录，只会一直超时（issue #3）。
+        """
         if self.ac_id not in ("", "auto"):
-            return self.ac_id
+            host = urllib.parse.urlsplit(self.base_url).netloc
+            return _AC_ID_OVERRIDE.get((host, self.ac_id), self.ac_id)
         if self._resolved_ac_id:
             return self._resolved_ac_id
         ac_id = self.detect_portal_ac_id()
         self._resolved_ac_id = ac_id or DEFAULT_AC_ID
         return self._resolved_ac_id
+
+    def _refresh_identity(self) -> tuple[str, str]:
+        """登录遇到 BAS 超时后，重新确认真实的 (客户端 IP, ac_id)。
+
+        浏览器手动登录能恢复，是因为登录页 URL 由当前 AC 重定向生成，天然带着
+        正确的 ac_id；静态配置则可能停留在换楼 / 换 AC 之前的旧值。
+        """
+        try:
+            ac_id = self.detect_portal_ac_id()
+        except Exception:  # noqa: BLE001 - 探测失败不应打断登录重试
+            ac_id = ""
+        ip = ""
+        if not ac_id:
+            # captive 探测不通（HTTPS-only 环境等）时退回解析门户 CONFIG。
+            try:
+                cfg = self.parse_portal_config()
+            except SrunError:
+                cfg = {}
+            ip = str(cfg.get("ip") or "")
+            ac_id = str(cfg.get("acid") or "")
+        return ip, ac_id
 
     @staticmethod
     def discover_portal(timeout: float = 4.0) -> dict:
@@ -1031,6 +1083,35 @@ class SrunClient:
         if not ip:
             ip = self.get_portal_ip() or self.get_local_ip()
 
+        result = self._login_once(username, password, ip, _captcha)
+        if result.get("ok") or not is_transient_portal_error(result.get("resp")):
+            return result
+
+        # BAS 超时: 除门户临时繁忙外, 最常见的原因是换楼/换 AC 后 ac_id 漂移,
+        # 或本机探测的 IP 已过期。按浏览器登录页的方式重新确认身份后重试一次。
+        used_ip = str(result.get("ip") or ip)
+        used_ac = str(result.get("ac_id") or self.resolve_ac_id())
+        fresh_ip, fresh_ac = self._refresh_identity()
+        retry_ip = used_ip
+        if fresh_ip and not result.get("ip_adjusted"):
+            # challenge 已确认过门户看到的地址时, 不再用可能过期的页面 CONFIG 覆盖
+            retry_ip = fresh_ip
+        retry_ac = fresh_ac or used_ac
+        if retry_ip == used_ip and retry_ac == used_ac:
+            return result
+        retry = self._login_once(username, password, retry_ip, _captcha, ac_id=retry_ac)
+        retry["adjusted"] = True
+        retry["original_ip"] = used_ip
+        retry["original_ac_id"] = used_ac
+        if retry.get("ok") and fresh_ac and fresh_ac != used_ac:
+            host = urllib.parse.urlsplit(self.base_url).netloc
+            _AC_ID_OVERRIDE[(host, self.ac_id)] = fresh_ac
+        return retry
+
+    def _login_once(self, username: str, password: str, ip: str,
+                    _captcha: tuple[str, str] | None, ac_id: str = "") -> dict:
+        """单次认证：challenge → 构造加密参数 → srun_portal。"""
+        requested_ip = ip
         try:
             challenge = self._jsonp(
                 "/cgi-bin/get_challenge", {"username": username, "ip": ip}, https_only=True
@@ -1043,9 +1124,26 @@ class SrunClient:
                     "ip": ip,
                     "resp": challenge,
                 }
+
+            # 门户看到的地址才是 BAS 认证使用的地址。本机探测在多网卡/VPN/TUN
+            # 下可能选错出口; 用门户给的地址重新取 token, 再按该地址签名。
+            server_ip = _client_ip_from_challenge(challenge)
+            if server_ip and server_ip != ip:
+                ip = server_ip
+                challenge = self._jsonp(
+                    "/cgi-bin/get_challenge", {"username": username, "ip": ip}, https_only=True
+                )
+                if challenge.get("error") != "ok" or not challenge.get("challenge"):
+                    return {
+                        "ok": False,
+                        "msg": friendly_error(challenge) or tr("srun.challenge_fail"),
+                        "username": username,
+                        "ip": ip,
+                        "resp": challenge,
+                    }
             token = challenge["challenge"]
 
-            ac_id = self.resolve_ac_id()
+            ac_id = ac_id or self.resolve_ac_id()
             info_json = json.dumps(
                 {
                     "username": username,
@@ -1093,4 +1191,7 @@ class SrunClient:
         except SrunError as exc:
             return {"ok": False, "msg": str(exc), "username": username, "ip": ip, "resp": {}}
 
-        return _login_outcome(username, ip, resp)
+        result = _login_outcome(username, ip, resp)
+        result["ac_id"] = ac_id
+        result["ip_adjusted"] = ip != requested_ip
+        return result

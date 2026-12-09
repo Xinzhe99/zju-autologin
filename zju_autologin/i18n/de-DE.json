@@ -49,6 +49,7 @@
   "log.login_ok": "Anmeldung erfolgreich ✓",
   "log.login_failed": "Anmeldung fehlgeschlagen: {msg}",
   "log.portal_busy_retry": "Zeitüberschreitung des Portals (BAS); neuer Versuch in 2 s…",
+  "log.portal_identity": "Das Portal erkennt eine andere Adresse als die lokale Erkennung; verwende die vom Portal gemeldete Adresse (IP {ip}, ac_id {ac_id})",
   "log.settings_saved": "Einstellungen gespeichert (Passwort gespeichert in: {backend})",
   "log.autostart_on": "Autostart aktiviert",
   "log.autostart_off": "Autostart deaktiviert",

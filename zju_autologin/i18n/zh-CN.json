@@ -49,6 +49,7 @@
   "log.login_ok": "登录成功 ✓",
   "log.login_failed": "登录失败：{msg}",
   "log.portal_busy_retry": "门户响应超时（BAS），2 秒后快速重试一次…",
+  "log.portal_identity": "????????????????????????????IP {ip}?ac_id {ac_id}?",
   "log.settings_saved": "设置已保存（密码存储于：{backend}）",
   "log.autostart_on": "开机自启已开启",
   "log.autostart_off": "开机自启已关闭",

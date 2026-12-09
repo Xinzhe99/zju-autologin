@@ -49,6 +49,7 @@
   "log.login_ok": "로그인 성공 ✓",
   "log.login_failed": "로그인 실패: {msg}",
   "log.portal_busy_retry": "포털 응답 시간 초과(BAS), 2초 후 한 번 더 시도…",
+  "log.portal_identity": "??? ??? ??? ?? ??? ?? ?? ??? ?????? (IP {ip}, ac_id {ac_id})",
   "log.settings_saved": "설정이 저장되었습니다(비밀번호 저장 위치: {backend})",
   "log.autostart_on": "시작 시 자동 실행 켜짐",
   "log.autostart_off": "시작 시 자동 실행 꺼짐",

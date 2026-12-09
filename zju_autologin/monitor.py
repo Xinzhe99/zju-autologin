@@ -662,6 +662,10 @@ class MonitorWorker(QObject):
             self.log(tr("log.portal_busy_retry"))
             time.sleep(2.0)
             result = self._login_request(client)
+        if result.get("ip_adjusted") or result.get("adjusted"):
+            # 记录门户实际识别的地址, 便于排查"本机 IP 探测错误/换楼换 AC"类问题
+            self.log(tr("log.portal_identity",
+                        ip=result.get("ip") or "-", ac_id=result.get("ac_id") or "-"))
         self._last_login_attempt = time.time()
 
         if result["ok"]:

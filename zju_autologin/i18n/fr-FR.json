@@ -49,6 +49,7 @@
   "log.login_ok": "Connexion réussie ✓",
   "log.login_failed": "Connexion échouée : {msg}",
   "log.portal_busy_retry": "Délai dépassé du portail (BAS) ; nouvelle tentative dans 2 s…",
+  "log.portal_identity": "Le portail voit une adresse diff?rente de la d?tection locale ; utilisation de l'adresse signal?e par le portail (IP {ip}, ac_id {ac_id})",
   "log.settings_saved": "Paramètres enregistrés (mot de passe stocké dans : {backend})",
   "log.autostart_on": "Lancement au démarrage activé",
   "log.autostart_off": "Lancement au démarrage désactivé",

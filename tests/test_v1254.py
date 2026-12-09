@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import ssl
 import stat
 import sys
 from pathlib import Path
@@ -38,6 +39,10 @@ def test_pinned_connection_verifies_real_hostname(monkeypatch):
         return _FakeSock()
 
     class _FakeCtx:
+        # Python 3.10 的 http.client 在 __init__ 里读 verify_mode/check_hostname
+        verify_mode = ssl.CERT_REQUIRED
+        check_hostname = True
+
         def wrap_socket(self, sock, server_hostname=None):
             seen["server_hostname"] = server_hostname
             return sock

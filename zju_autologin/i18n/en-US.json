@@ -49,6 +49,7 @@
   "log.login_ok": "Login succeeded ✓",
   "log.login_failed": "Login failed: {msg}",
   "log.portal_busy_retry": "Portal timed out (BAS); retrying once in 2 s…",
+  "log.portal_identity": "Portal sees a different address than the local probe; using the portal-reported one (IP {ip}, ac_id {ac_id})",
   "log.settings_saved": "Settings saved (password stored in: {backend})",
   "log.autostart_on": "Launch at startup enabled",
   "log.autostart_off": "Launch at startup disabled",
